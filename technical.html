@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="前端、浏览器数据、Node API、模型链路与部署。"><title>技术设计｜塔罗师工作台文档</title><link rel="stylesheet" href="styles.css"></head>
+<body><a class="skip" href="#content">跳到正文</a><header class="topbar"><a class="brand" href="index.html"><span class="brand-mark">✦</span> 塔罗师工作台 <small>项目文档</small></a><div class="top-actions"><a href="versions.html">版本沿革</a><a href="index.html">文档总览</a></div></header>
+<div class="layout"><aside class="sidebar"><nav class="side-nav" aria-label="文档导航"><a class="side-home " href="index.html">项目总览</a><div class="side-group"><span>产品</span><a href="brief.html" class="">产品简报</a><a href="prd.html" class="">全产品 PRD</a><a href="ai-reference.html" class="">AI 专业参考</a></div><div class="side-group"><span>设计</span><a href="flow.html" class="">产品流程</a><a href="interaction.html" class="">交互与状态</a></div><div class="side-group"><span>实现</span><a href="technical.html" class="is-active">技术设计</a><a href="delivery.html" class="">实施与验收</a></div><div class="side-group"><span>版本</span><a href="versions.html" class="">版本沿革</a><a href="audit.html" class="">文档审计</a></div></nav></aside><div class="main-column"><div class="mobile-nav"><details><summary>浏览文档</summary><nav class="side-nav" aria-label="文档导航"><a class="side-home " href="index.html">项目总览</a><div class="side-group"><span>产品</span><a href="brief.html" class="">产品简报</a><a href="prd.html" class="">全产品 PRD</a><a href="ai-reference.html" class="">AI 专业参考</a></div><div class="side-group"><span>设计</span><a href="flow.html" class="">产品流程</a><a href="interaction.html" class="">交互与状态</a></div><div class="side-group"><span>实现</span><a href="technical.html" class="is-active">技术设计</a><a href="delivery.html" class="">实施与验收</a></div><div class="side-group"><span>版本</span><a href="versions.html" class="">版本沿革</a><a href="audit.html" class="">文档审计</a></div></nav></details></div><main id="content" class="document"><div class="document-header"><div class="breadcrumb"><a href="index.html">项目总览</a><span>/</span>实现<span>/</span>技术设计</div><div class="document-kicker">实现 · 2026 工作稿</div><h1>当前版技术设计：抽牌、知识与 AI 参考</h1><p>前端、浏览器数据、Node API、模型链路与部署。</p></div><article class="doc-body"><p>版本：依据 2026-12-08 工作树核对。本文记录已存在的系统边界与待验证风险，不替代产品验收。</p>
+<h2 id="section-1">架构与数据流</h2>
+<div class="diagram"><pre class="mermaid">flowchart LR
+  UI[React 抽牌与记录页] --&gt; S[Zustand 抽牌会话]
+  S --&gt; D[本地草稿 localStorage]
+  S --&gt; DB[Dexie IndexedDB 正式记录]
+  DB --&gt; K[知识来源/条目/规则/方法]
+  K --&gt; E[确定性规则证据]
+  S --&gt; E
+  E --&gt; API[同域 Node AI 接口]
+  API --&gt; M[OpenAI-compatible 模型]
+  API --&gt; UI
+  UI --&gt; DB</pre></div>
+<p>前端为 React 18、TypeScript、Vite、React Router、Zustand、Dexie；生产构建带 PWA。<code>package.json</code> 的版本号是 2.0.0。现有记录和知识库主要保存在浏览器本地，AI 密钥只由 Node 服务端环境变量读取。</p>
+<h2 id="section-2">关键模块与契约</h2>
+<div class="table-scroll"><table><thead><tr><th>模块</th><th>当前职责</th><th>代码位置</th></tr></thead><tbody><tr><td>抽牌状态机与草稿格式</td><td>管理仪式、抽牌、完成、保存状态；校验可恢复草稿</td><td><code>src/domain/drawSession.ts</code></td></tr><tr><td>抽牌会话与正式保存</td><td>操作会话；草稿写入与恢复；将完成会话保存到记录库</td><td><code>src/stores/useDrawStore.ts</code></td></tr><tr><td>知识存储</td><td>维护来源、卡牌条目、规则、方法；支持导入和内置知识</td><td><code>src/data/knowledgeStore.ts</code>、<code>src/db/database.ts</code></td></tr><tr><td>规则引擎</td><td>基于牌、牌位、正逆位、关系等生成证据</td><td><code>src/domain/aiKnowledge.ts</code></td></tr><tr><td>AI 请求契约</td><td>最小化输入、校验响应与证据引用</td><td><code>src/domain/aiAssistance.ts</code></td></tr><tr><td>服务端模型调用</td><td>处理 <code>POST /api/ai/reading-assistance</code> 的 <code>reference</code>、<code>review</code> 模式</td><td><code>server/index.mjs</code>、<code>server/ai-service.mjs</code></td></tr></tbody></table></div>
+<p>AI 请求含问题、牌阵与坐标、按牌位排列的卡牌及正逆位、所选方法、规则证据、检索知识；<code>review</code> 额外带人工解读。响应含摘要、分节与证据 ID、遗漏或冲突、待考虑问题、建议标签和覆盖缺口。服务端拒绝无效结构及未知证据引用。正式记录可保存规则、方法、AI 参考与检查快照，人工解释字段独立保存。</p>
+<h2 id="section-3">前端职责与状态转移</h2>
+<p><span class="source-ref" title="本地项目文件：../../src/App.tsx">路由<small>本地出处</small></span>把首页、抽牌、抽牌记录、客户、牌组/牌阵和设置装入同一应用壳。<span class="source-ref" title="本地项目文件：../../src/app/navigation.ts">主导航<small>本地出处</small></span>给出入口和深层路由归属。抽牌页面由 <span class="source-ref" title="本地项目文件：../../src/pages/Draw/index.tsx">React 页面<small>本地出处</small></span>渲染，核心状态在 <span class="source-ref" title="本地项目文件：../../src/stores/useDrawStore.ts">Zustand Store<small>本地出处</small></span>，而 <span class="source-ref" title="本地项目文件：../../src/domain/drawSession.ts">drawSession<small>本地出处</small></span>以纯函数约束状态转移：</p>
+<pre class="code-block"><code>ritual → shuffle → cut → setup → draw → interpret → saved</code></pre>
+<p>抽牌阶段拒绝重复牌、超出牌位数的牌和无牌阵抽取；抽满后转入 <code>interpret</code>。问题可以在 <code>setup</code> 或 <code>interpret</code> 修改。Store 在问题改变时清除已有 AI 参考和检查；方法选择改变时，AI 组件清除两项结果。保存时先组装记录、再在 Dexie 事务中写正式记录及牌组使用记录；成功后清除草稿并进入记录详情，失败时留在完成页。</p>
+<p>草稿从第一张牌开始持久化到 <code>localStorage</code>，只保存当前会话，不等同于正式记录。恢复时校验草稿版本、牌阵坐标、卡牌数量、顺序和重复牌；坏数据不能成为有效会话。通过牌阵直达链接进入抽牌时，当前页面选择不自动恢复已有草稿；从普通入口进入时可恢复，具体路径需在浏览器任务测试中确认。<span class="source-ref" title="本地项目文件：../../src/pages/Home/index.tsx">首页<small>本地出处</small></span>有未保存会话入口。</p>
+<h2 id="section-4">浏览器数据模型与生命周期</h2>
+<p><span class="source-ref" title="本地项目文件：../../src/types/index.ts">类型定义<small>本地出处</small></span>与 <span class="source-ref" title="本地项目文件：../../src/db/database.ts">Dexie v6<small>本地出处</small></span>是当前数据契约。主要表如下：</p>
+<div class="table-scroll"><table><thead><tr><th>表</th><th>核心内容</th><th>生命周期</th></tr></thead><tbody><tr><td><code>drawRecords</code></td><td>牌阵快照、卡牌与正逆位、问题、人工解读、标签、可选规则/方法/AI 快照</td><td>正式保存；旧记录可没有 AI 字段</td></tr><tr><td><code>clients</code></td><td>姓名、联系方式、备注、标签、跟进事项</td><td>新建、修改、归档、软删除</td></tr><tr><td><code>spreads</code></td><td>自定义牌阵和牌位坐标、顺序、旋转</td><td>新建/修改；旧抽牌记录保留自己的牌阵快照</td></tr><tr><td><code>decks</code> / <code>deckUsages</code></td><td>实体牌组档案与使用记录</td><td>抽牌关联、保存后记录使用</td></tr><tr><td><code>inspirations</code></td><td>日期、标题、内容、标签</td><td>灵感笔记独立于抽牌记录</td></tr><tr><td><code>knowledgeSources</code> / <code>knowledgeEntries</code> / <code>knowledgeRules</code> / <code>interpretationMethods</code></td><td>来源、知识、组合规则与方法</td><td>Dexie v6 引入；启用/停用与用户补录</td></tr><tr><td><code>settings</code></td><td>本地偏好</td><td>页面设置</td></tr><tr><td><code>syncQueue</code></td><td>历史结构中的同步队列表</td><td>表存在不能说明云同步已交付</td></tr></tbody></table></div>
+<p>正式记录的 <code>interpretation</code>、<code>associations</code>、<code>tags</code> 与 <code>localInterpretation</code> 独立于 <code>ruleSnapshot</code>、<code>interpretationMethodSnapshot</code>、<code>aiReference</code>、<code>aiReview</code>。保存快照让历史记录不依赖后来修改的牌阵或模型输出。备份版本目前为 4，覆盖正式记录和知识表；草稿不包含在完整备份内。导入/恢复与旧版本兼容见<span class="source-ref" title="本地项目文件：../../src/data/backup.ts">备份实现<small>本地出处</small></span>、<span class="source-ref" title="本地项目文件：../../src/data/backupService.ts">备份服务<small>本地出处</small></span>。</p>
+<h2 id="section-5">AI 生成时序与前后端边界</h2>
+<div class="diagram"><pre class="mermaid">sequenceDiagram
+  actor T as 塔罗师
+  participant UI as React 完成页
+  participant K as 浏览器知识库与规则
+  participant API as 同域 Node API
+  participant V as 视觉模型
+  participant M as 综合模型
+  participant DB as 浏览器 Dexie
+  T-&gt;&gt;UI: 核对牌面、选择方法、点击生成
+  UI-&gt;&gt;K: 读取启用知识与规则
+  K--&gt;&gt;UI: 规则证据和相关知识
+  UI-&gt;&gt;API: POST /api/ai/reading-assistance
+  opt reference 且视觉启用
+    API-&gt;&gt;V: 原始 RWS 牌图与结构化牌面清单
+    V--&gt;&gt;API: 结构化视觉观察
+  end
+  API-&gt;&gt;M: 牌面事实、方法、知识和全部有效证据
+  M--&gt;&gt;API: JSON 参考或检查结果
+  API-&gt;&gt;API: 校验结构及证据 ID
+  API--&gt;&gt;UI: 参考、视觉证据和模型元信息
+  UI-&gt;&gt;UI: 再次校验并展示
+  T-&gt;&gt;UI: 撰写人工解读并保存
+  UI-&gt;&gt;DB: 写入正式记录与可选 AI 快照</pre></div>
+<p>前端 <span class="source-ref" title="本地项目文件：../../src/pages/Draw/AiAssistancePanel.tsx">AI 面板<small>本地出处</small></span>读取启用的方法、规则和知识。它以当前牌位、正逆位、牌义与视觉资料构成输入，调用 <span class="source-ref" title="本地项目文件：../../src/domain/aiKnowledge.ts">规则引擎<small>本地出处</small></span>生成确定性的 <code>RuleEvidence</code>，再检索当前牌与方向相关的知识并截取前 30 条。多选方法合成一个方法对象；第一个方法组织主线，其余方法提供交叉检查。面板显示规则依据、模型状态、分节参考、知识缺口和复制入口。<code>review</code> 请求额外携带人工解读，只指出问题。</p>
+<p>Node <span class="source-ref" title="本地项目文件：../../server/index.mjs">服务入口<small>本地出处</small></span>只处理 <code>POST /api/ai/reading-assistance</code>，默认监听 <code>127.0.0.1:8787</code>。它从服务器环境变量读取 API Key，不把密钥交给浏览器。前端请求使用相对路径 <code>/api/...</code>；本地由 Vite 代理，生产由 Nginx 同域转发。服务不保存客户或抽牌记录。</p>
+<h2 id="section-6">AI 请求、响应与校验契约</h2>
+<p>前端 <span class="source-ref" title="本地项目文件：../../src/domain/aiAssistance.ts">契约类型及校验<small>本地出处</small></span>与服务端 <span class="source-ref" title="本地项目文件：../../server/ai-service.mjs">模型处理<small>本地出处</small></span>共同定义接口。下表仅列对理解行为关键的字段，完整字段以类型定义为准。</p>
+<div class="table-scroll"><table><thead><tr><th>请求字段</th><th>类型／来源</th><th>用途</th></tr></thead><tbody><tr><td><code>mode</code></td><td><code>reference</code> 或 <code>review</code></td><td>生成参考或检查人工解读</td></tr><tr><td><code>question</code></td><td>字符串，允许空值</td><td>提供咨询背景；空值不能被模型补猜</td></tr><tr><td><code>spread</code></td><td>ID、名称、牌位及可选坐标</td><td>保留牌位语义和位置关系</td></tr><tr><td><code>cards</code></td><td>牌位索引、牌位 ID、牌 ID/名称、<code>isReversed</code></td><td>锁定本次牌面事实</td></tr><tr><td><code>method</code></td><td>方法 ID、名称、顺序、必查关系、禁止表达和输出章节</td><td>指导综合顺序</td></tr><tr><td><code>evidence</code></td><td><code>RuleEvidence[]</code></td><td>向模型提供可引用的规则事实</td></tr><tr><td><code>knowledge</code></td><td>当前相关的启用知识条目</td><td>限制牌义来源；前端最多传 30 条</td></tr><tr><td><code>userInterpretation</code></td><td>仅 <code>review</code></td><td>供结构检查，不作为可覆盖的字段</td></tr></tbody></table></div>
+<div class="table-scroll"><table><thead><tr><th>响应字段</th><th>含义</th><th>校验边界</th></tr></thead><tbody><tr><td><code>summary</code> / <code>sections</code></td><td>摘要和分节正文</td><td>结构必须完整；参考分节至少引用一个证据 ID</td></tr><tr><td><code>omissions</code> / <code>conflicts</code></td><td>遗漏和冲突项</td><td>引用必须存在于本次证据集合</td></tr><tr><td><code>questions</code> / <code>suggestedTags</code></td><td>待考虑问题与建议标签</td><td>建议标签由用户主动加入</td></tr><tr><td><code>coverage.usedEvidenceIds</code> / <code>coverage.gaps</code></td><td>已使用证据和知识缺口</td><td>不能引用未知 ID；高阶证据存在时须覆盖规定集合</td></tr><tr><td><code>generatedEvidence</code></td><td>可选视觉阶段证据</td><td>客户端将其与原规则证据合并校验</td></tr><tr><td><code>meta</code></td><td>模型、生成时间和视觉状态</td><td>用于展示模型来源与视觉回退状态</td></tr></tbody></table></div>
+<p>服务端先验证有牌和规则证据，再调用 OpenAI-compatible <code>/chat/completions</code>，要求 JSON 对象。综合模型温度当前为 <code>0.25</code>，视觉阶段为 <code>0</code>。服务端拒绝非 JSON、缺字段、空证据引用、未知证据 ID 和未覆盖的必需高阶证据；前端再次验证响应结构和引用。当前入口对请求字段的完整约束仍主要依赖前端构造，若未来开放给其他客户端，应补服务器侧严格 schema、身份认证、速率限制和审计策略。</p>
+<h2 id="section-7">知识、规则与视觉的责任分工</h2>
+<p>确定性规则负责每张牌的牌位和正逆位证据，以及结构、元素、顺序、关系、数字、象征色、视觉方向和用户组合规则等可计算线索；它不负责生成最终叙事。知识条目带来源、传统、版本、许可证和启用状态。内置中文基础牌义来自项目现有资料；固定版本的外部 RWS 数据集可导入历史原文及对应关系，<strong>导入不等于专业中文翻译或审核</strong>。<span class="source-ref" title="本地项目文件：../AI_KNOWLEDGE_ENGINE.md">来源与迁移说明<small>本地出处</small></span>记录固定提交和许可证。</p>
+<p>视觉有两条来源：浏览器内结构化的本地 RWS 视觉资料，以及服务端可选的视觉模型。后者逐张读取 <code>public/cards/rws</code> 或构建产物中的牌图，发送原始牌图和对应卡牌清单，请模型只返回颜色、朝向、视线、符号和置信度；随后服务端结合正逆位和牌位横向坐标生成视觉证据。它<strong>没有上传整个结果页或牌阵截图</strong>。视觉失败会记录 <code>unavailable</code> 并继续用已有本地证据生成；综合模型失败则本次 AI 请求失败。视觉观察是辅助线索，不能仅凭朝向推断当事人的确定心理状态。</p>
+<h2 id="section-8">失败处理与运行配置</h2>
+<div class="table-scroll"><table><thead><tr><th>条件</th><th>当前处理</th><th>人工工作是否继续</th></tr></thead><tbody><tr><td>请求不是目标路径或方法</td><td>Node 返回 <code>404</code></td><td>是</td></tr><tr><td>JSON 无效、牌或规则证据缺失</td><td><code>400</code>；请求过大返回 <code>413</code></td><td>是</td></tr><tr><td>未配置 <code>AI_API_KEY</code></td><td><code>503</code>，页面显示错误</td><td>是</td></tr><tr><td>视觉模型失败或不可用</td><td>视觉状态为 <code>unavailable</code>，使用本地视觉证据继续综合</td><td>是</td></tr><tr><td>综合模型非成功、非 JSON、结构或引用无效</td><td><code>502</code>，页面显示错误并可重试</td><td>是</td></tr><tr><td>本地记录保存失败</td><td>停留完成页并提示失败</td><td>当前会话应留存；需浏览器验证</td></tr></tbody></table></div>
+<div class="table-scroll"><table><thead><tr><th>环境</th><th>前端入口</th><th>AI 服务监听</th><th>代理／启动方式</th></tr></thead><tbody><tr><td>当前 Vite 开发配置</td><td><code>localhost:3000</code></td><td><code>127.0.0.1:8790</code></td><td><code>vite.config.ts</code> 代理指向 8790；使用 <code>npm run start:ai:local</code> 才默认监听 8790</td></tr><tr><td>直接运行 <code>npm run start:ai</code></td><td>由开发服务器提供页面</td><td>默认 <code>127.0.0.1:8787</code></td><td><strong>与当前 Vite 代理不一致</strong>；需显式设置 <code>AI_SERVER_PORT=8790</code> 或统一配置</td></tr><tr><td>生产示例</td><td>Nginx HTTPS 同域</td><td><code>127.0.0.1:8787</code></td><td><code>deploy/nginx/tarot-site.conf</code> 与 systemd 环境文件对应</td></tr></tbody></table></div>
+<p>当前<span class="source-ref" title="本地项目文件：../AI_KNOWLEDGE_ENGINE.md">AI 知识库说明<small>本地出处</small></span>中的“<code>npm run start:ai</code> 后 Vite 可转发到 8787”与 <code>vite.config.ts</code> 不一致，应在实际联通验证后统一。部署细节和备份注意事项见<span class="source-ref" title="本地项目文件：../DEPLOYMENT.md">部署说明<small>本地出处</small></span>。生产 Nginx 对 AI 路由配置 120 秒代理读写超时和 1 MB 请求体上限；前端当前没有独立请求取消或重试策略。模型费用、Token 使用、请求链路日志与成功率尚无可报告的生产基线。</p>
+<h2 id="section-9">MCP 与其他架构选择</h2>
+<p>当前产品是应用内固定的规则与知识调用链，没有 MCP 服务或客户端实现。MCP 不是生成专业解读的前置条件；若未来要把牌库或规则作为外部 AI 客户端可调用的工具，再单独设计 MCP 接口、授权与隐私边界。现阶段技术质量优先取决于知识来源、规则可复现、模型输出校验和专业案例审核。</p>
+<h2 id="section-10">已知待验证点</h2>
+<p>当前专业能力有结构化底座，但没有足够的金标案例来证明专业水平。模型兼容性、延迟、费用、生产监控、视觉置信度、备份恢复和浏览器兼容仍需实测。上述开发端口不一致应先修订启动说明并联通验证。技术设计以当前代码为依据；需求变动时应同步更新<a href="prd.html">全产品 PRD</a>、<a href="ai-reference.html">AI 功能规格</a>和验收矩阵。</p></article><div class="document-end"><a href="index.html">返回文档总览</a></div></main><footer class="footer"><span>2026-12-08 · 当前工作稿</span><span>基于项目代码与实际反馈整理；专业质量和线上表现待验证</span></footer></div><nav class="toc" aria-label="本页目录"><b>本页目录</b><a class="toc-level-2" href="#section-1">架构与数据流</a><a class="toc-level-2" href="#section-2">关键模块与契约</a><a class="toc-level-2" href="#section-3">前端职责与状态转移</a><a class="toc-level-2" href="#section-4">浏览器数据模型与生命周期</a><a class="toc-level-2" href="#section-5">AI 生成时序与前后端边界</a><a class="toc-level-2" href="#section-6">AI 请求、响应与校验契约</a><a class="toc-level-2" href="#section-7">知识、规则与视觉的责任分工</a><a class="toc-level-2" href="#section-8">失败处理与运行配置</a><a class="toc-level-2" href="#section-9">MCP 与其他架构选择</a><a class="toc-level-2" href="#section-10">已知待验证点</a></nav></div>
+<script>if(window.mermaid){mermaid.initialize({startOnLoad:true,theme:'dark',securityLevel:'strict'});}</script><script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js" onload="mermaid.initialize({startOnLoad:true,theme:'dark',securityLevel:'strict'})"></script><script src="site.js"></script></body></html>

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="产品入口、占卜主流程和 AI 参考流程。"><title>产品流程｜塔罗师工作台文档</title><link rel="stylesheet" href="styles.css"></head>
+<body><a class="skip" href="#content">跳到正文</a><header class="topbar"><a class="brand" href="index.html"><span class="brand-mark">✦</span> 塔罗师工作台 <small>项目文档</small></a><div class="top-actions"><a href="versions.html">版本沿革</a><a href="index.html">文档总览</a></div></header>
+<div class="layout"><aside class="sidebar"><nav class="side-nav" aria-label="文档导航"><a class="side-home " href="index.html">项目总览</a><div class="side-group"><span>产品</span><a href="brief.html" class="">产品简报</a><a href="prd.html" class="">全产品 PRD</a><a href="ai-reference.html" class="">AI 专业参考</a></div><div class="side-group"><span>设计</span><a href="flow.html" class="is-active">产品流程</a><a href="interaction.html" class="">交互与状态</a></div><div class="side-group"><span>实现</span><a href="technical.html" class="">技术设计</a><a href="delivery.html" class="">实施与验收</a></div><div class="side-group"><span>版本</span><a href="versions.html" class="">版本沿革</a><a href="audit.html" class="">文档审计</a></div></nav></aside><div class="main-column"><div class="mobile-nav"><details><summary>浏览文档</summary><nav class="side-nav" aria-label="文档导航"><a class="side-home " href="index.html">项目总览</a><div class="side-group"><span>产品</span><a href="brief.html" class="">产品简报</a><a href="prd.html" class="">全产品 PRD</a><a href="ai-reference.html" class="">AI 专业参考</a></div><div class="side-group"><span>设计</span><a href="flow.html" class="is-active">产品流程</a><a href="interaction.html" class="">交互与状态</a></div><div class="side-group"><span>实现</span><a href="technical.html" class="">技术设计</a><a href="delivery.html" class="">实施与验收</a></div><div class="side-group"><span>版本</span><a href="versions.html" class="">版本沿革</a><a href="audit.html" class="">文档审计</a></div></nav></details></div><main id="content" class="document"><div class="document-header"><div class="breadcrumb"><a href="index.html">项目总览</a><span>/</span>设计<span>/</span>产品流程</div><div class="document-kicker">设计 · 2026 工作稿</div><h1>产品架构与核心流程图</h1><p>产品入口、占卜主流程和 AI 参考流程。</p></div><article class="doc-body"><p>版本：0.1 工作稿，2026-12-08。依据当前工作树的导航、页面和抽牌状态整理。本文件说明用户能进入哪些功能、如何完成一次占卜；服务、数据库与 API 的连接见<a href="technical.html">技术设计</a>。图中虚线表示可选路径。</p>
+<h2 id="section-1">1. 产品功能架构</h2>
+<div class="diagram"><pre class="mermaid">flowchart TB
+  app[&quot;塔罗师工作台&quot;]
+  app --&gt; home[&quot;首页&quot;]
+  app --&gt; draw[&quot;抽牌&quot;]
+  app --&gt; records[&quot;记录&quot;]
+  app --&gt; clients[&quot;客户&quot;]
+  app --&gt; library[&quot;塔罗资料&quot;]
+  app --&gt; settings[&quot;设置&quot;]
+
+  home --&gt; start[&quot;发起占卜／恢复未保存会话&quot;]
+  draw --&gt; reading[&quot;牌阵选择 → 抽牌 → 解读 → 保存&quot;]
+  records --&gt; drawRecords[&quot;抽牌记录：查看、编辑、筛选&quot;]
+  records --&gt; inspiration[&quot;灵感笔记&quot;]
+  clients --&gt; clientList[&quot;客户列表、详情、跟进&quot;]
+  clients --&gt; clientDraw[&quot;从客户详情发起占卜&quot;]
+  library --&gt; cards[&quot;卡牌资料&quot;]
+  library --&gt; decks[&quot;牌组与牌背&quot;]
+  library --&gt; spreads[&quot;牌阵与自定义牌阵&quot;]
+  settings --&gt; knowledge[&quot;AI 知识库、规则、方法&quot;]
+  settings --&gt; backup[&quot;本地数据与备份设置&quot;]
+
+  start -.-&gt; draw
+  clientDraw -.-&gt; draw
+  spreads -.-&gt; draw
+  reading -.-&gt; drawRecords
+  drawRecords -.-&gt; clientList
+  knowledge -.-&gt; reading</pre></div>
+<p>一级导航是首页、抽牌、记录、客户、塔罗，设置另有入口。图中的箭头只表达用户任务和功能关联，不表示每对页面都有直接按钮。例如知识库为解读提供内容，但不代表解读页会自动跳往设置。</p>
+<h2 id="section-2">2. 一次占卜的主流程</h2>
+<div class="diagram"><pre class="mermaid">flowchart TD
+  entry[&quot;进入抽牌：首页／导航／客户／牌阵&quot;] --&gt; draft{&quot;是否恢复有效的未保存会话？&quot;}
+  draft -- &quot;是&quot; --&gt; active[&quot;继续上次抽牌或完成页&quot;]
+  draft -- &quot;否&quot; --&gt; ritual[&quot;开始仪式 → 洗牌 → 切牌&quot;]
+  ritual --&gt; setup[&quot;填写问题、选择牌组与牌阵&quot;]
+  setup --&gt; deal[&quot;按牌位逐张抽牌并确定正逆位&quot;]
+  deal --&gt; full{&quot;已抽满牌阵？&quot;}
+  full -- &quot;否&quot; --&gt; deal
+  full -- &quot;是&quot; --&gt; result[&quot;占卜完成：核对牌阵全貌与问题&quot;]
+  active --&gt; deal
+  active --&gt; result
+  result --&gt; rules[&quot;查看基础规则和知识依据&quot;]
+  rules --&gt; ai{&quot;需要 AI 专业参考？&quot;}
+  ai -- &quot;是&quot; --&gt; methods[&quot;选择一种或多种解读方法&quot;]
+  methods --&gt; generate[&quot;生成并核对 AI 参考&quot;]
+  generate --&gt; human[&quot;填写我的解读、联想与标签&quot;]
+  ai -- &quot;否&quot; --&gt; human
+  human --&gt; review{&quot;主动检查人工解读？&quot;}
+  review -- &quot;是&quot; --&gt; check[&quot;查看结构问题；人工决定是否修改&quot;]
+  check --&gt; save[&quot;保存本次解读&quot;]
+  review -- &quot;否&quot; --&gt; save
+  save --&gt; saved{&quot;保存成功？&quot;}
+  saved -- &quot;否&quot; --&gt; result
+  saved -- &quot;是&quot; --&gt; detail[&quot;正式抽牌记录：查看、编辑与后续复盘&quot;]</pre></div>
+<p>说明：问题可以在选择牌阵前填写，也可以在占卜完成后补录或修改；AI 参考与人工检查均为可选步骤，不阻断人工保存。图中的“继续上次抽牌或完成页”代表恢复当前有效状态，不能理解为强制重走仪式。保存失败时保留当前内容并允许重试。主动“重新开始”会放弃本次未保存会话。</p>
+<h2 id="section-3">3. AI 专业参考的产品流程</h2>
+<div class="diagram"><pre class="mermaid">flowchart LR
+  facts[&quot;本次问题、牌阵、牌位、卡牌与正逆位&quot;] --&gt; evidence[&quot;基础规则计算与知识检索&quot;]
+  evidence --&gt; method[&quot;所选解读方法组合&quot;]
+  method --&gt; model[&quot;AI 综合生成&quot;]
+  model --&gt; validate{&quot;事实、结构与依据校验通过？&quot;}
+  validate -- &quot;是&quot; --&gt; reference[&quot;展示分节参考、依据与未覆盖内容&quot;]
+  validate -- &quot;否&quot; --&gt; error[&quot;说明失败或缺口；允许重试&quot;]
+  reference --&gt; human[&quot;塔罗师核对并撰写最终解读&quot;]
+  error --&gt; human</pre></div>
+<p>AI 使用牌面事实、规则和知识形成参考；它不改变牌面，也不自动写入“我的解读”。当问题、牌面或方法变化时，旧参考需失效。知识不足时应说明缺口，不能用流畅文字掩盖依据不足。专业判断的详细验收见<a href="ai-reference.html">AI 专业参考 PRD</a>。</p>
+<h2 id="section-4">4. 主要页面与流程节点对照</h2>
+<div class="table-scroll"><table><thead><tr><th>流程节点</th><th>当前页面或区域</th><th>核对重点</th></tr></thead><tbody><tr><td>进入与恢复</td><td>首页、抽牌页</td><td>有效草稿入口和恢复后的原状态</td></tr><tr><td>仪式、牌阵、抽牌</td><td>抽牌页</td><td>阶段顺序、牌位与正逆位事实</td></tr><tr><td>规则与 AI 参考</td><td>占卜完成页</td><td>依据、方法多选、失败反馈与旧结果失效</td></tr><tr><td>人工解读与保存</td><td>占卜完成页</td><td>人工内容独立、保存失败可重试</td></tr><tr><td>回看与复盘</td><td>抽牌记录详情、客户详情</td><td>牌阵、快照与人工终稿可区分</td></tr><tr><td>知识维护</td><td>设置页 AI 知识库</td><td>来源、版本和用户补录内容</td></tr></tbody></table></div>
+<p>下一步仍需用真实任务测试图中的入口和异常分支；本图记录当前产品设计与代码路径，不代表全部流程已经完成用户验收。</p></article><div class="document-end"><a href="index.html">返回文档总览</a></div></main><footer class="footer"><span>2026-12-08 · 当前工作稿</span><span>基于项目代码与实际反馈整理；专业质量和线上表现待验证</span></footer></div><nav class="toc" aria-label="本页目录"><b>本页目录</b><a class="toc-level-2" href="#section-1">1. 产品功能架构</a><a class="toc-level-2" href="#section-2">2. 一次占卜的主流程</a><a class="toc-level-2" href="#section-3">3. AI 专业参考的产品流程</a><a class="toc-level-2" href="#section-4">4. 主要页面与流程节点对照</a></nav></div>
+<script>if(window.mermaid){mermaid.initialize({startOnLoad:true,theme:'dark',securityLevel:'strict'});}</script><script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js" onload="mermaid.initialize({startOnLoad:true,theme:'dark',securityLevel:'strict'})"></script><script src="site.js"></script></body></html>
